@@ -12,7 +12,9 @@ import {StableSwapHooks} from "src/StableSwapHooks.sol";
 ///     --rpc-url base --broadcast --verify -vvvv \
 ///     --sig "run(address,address,address)" <OWNER> <PROTOCOL_FEE_COLLECTOR> <HOOK_FEE_COLLECTOR>
 contract DeployStableSwapHooksFactory is Script {
-    bytes32 public constant SALT = keccak256("StableSwapHooksFactory");
+    /// @dev Namespaced so the CREATE3 slot cannot be consumed by an unrelated deployment. The salt is a
+    /// global namespace: the slot depends only on (salt, CREATE2_FACTORY), never on the broadcaster.
+    bytes32 public constant SALT = keccak256("revert.finance/StableSwapHooksFactory.v1");
 
     function run(address _owner, address _protocolFeeCollector, address _hookFeeCollector) external {
         address poolManager = _getPoolManager();
@@ -27,10 +29,14 @@ contract DeployStableSwapHooksFactory is Script {
         (VmSafe.CallerMode callerMode,, address broadcaster) = vm.readCallers();
         require(callerMode == VmSafe.CallerMode.RecurrentBroadcast, "broadcast not active");
 
-        address predictedFactory = CREATE3.predictDeterministicAddress(SALT, broadcaster);
+        // CREATE2_FACTORY (forge-std): the canonical deterministic deployment proxy that Forge routes a
+        // script's CREATE2 through. The CREATE3 proxy, and therefore the factory address, derives from it
+        // rather than from the broadcaster.
+        address predictedFactory = CREATE3.predictDeterministicAddress(SALT, CREATE2_FACTORY);
 
         console2.log("Deploying StableSwapHooksFactory");
         console2.log("Chain ID:              ", block.chainid);
+        console2.log("Broadcaster:           ", broadcaster);
         console2.log("PoolManager:           ", poolManager);
         console2.log("Owner:                 ", _owner);
         console2.log("Protocol Fee Collector:", _protocolFeeCollector);
@@ -39,7 +45,12 @@ contract DeployStableSwapHooksFactory is Script {
         console2.log("Salt:                  ", vm.toString(SALT));
         console2.log("Predicted Factory:     ", predictedFactory);
 
+        // Fail loudly before broadcasting if the CREATE3 slot for this salt was already consumed.
+        require(predictedFactory.code.length == 0, "salt already used: factory exists at predicted address");
+
         address factory = CREATE3.deployDeterministic(initCode, SALT);
+
+        require(factory == predictedFactory, "deployed address does not match prediction");
 
         vm.stopBroadcast();
 
