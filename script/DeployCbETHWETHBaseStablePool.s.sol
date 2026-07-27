@@ -21,16 +21,10 @@ contract DeployCbETHWETHBaseStablePool is Script {
     // https://basescan.org/token/0x4200000000000000000000000000000000000006
     address public constant WETH = 0x4200000000000000000000000000000000000006;
 
-    // 0.03%
-    uint256 public constant LP_FEE_PERCENTAGE = 300;
+    // 0.01% (1 bp). Immutable once deployed: it is encoded in the pool key fee field.
+    uint256 public constant LP_FEE_PERCENTAGE = 100;
 
     uint256 public constant BASE_AMP = 100;
-
-    // 10% of lp fee
-    uint256 public constant PROTOCOL_FEE_PERCENTAGE = 100_000;
-
-    // 20% of lp fee
-    uint256 public constant HOOK_FEE_PERCENTAGE = 200_000;
 
     uint256 public constant BASE_CHAIN_ID = 8453;
 
@@ -68,9 +62,6 @@ contract DeployCbETHWETHBaseStablePool is Script {
 
         address deployedHook = factory.deploy(currencies, rateOracles, LP_FEE_PERCENTAGE, BASE_AMP, salt, creationCode);
 
-        StableSwapHooks(deployedHook).setProtocolFeePercentage(PROTOCOL_FEE_PERCENTAGE);
-        StableSwapHooks(deployedHook).setHookFeePercentage(HOOK_FEE_PERCENTAGE);
-
         vm.stopBroadcast();
 
         console2.log("");
@@ -81,10 +72,10 @@ contract DeployCbETHWETHBaseStablePool is Script {
         console2.log("Currencies:          cbETH, WETH");
         console2.log("cbETH Oracle:       ", _adapter);
         console2.log("Oracle Selector:     getRate()");
-        console2.log("Gross LP Fee:        0.03%");
-        console2.log("Net LP Fee:          0.021%");
+        console2.log("Swap (LP) Fee:       0.01% (1 bp) - immutable");
         console2.log("Amp:                ", BASE_AMP);
-        console2.log("Protocol Fee Share:  10% of gross LP fee (0.003% of swap amount)");
-        console2.log("Hook Fee Share:      20% of gross LP fee (0.006% of swap amount)");
+        console2.log("Protocol Fee Share:  0% (unset)");
+        console2.log("Hook Fee Share:      0% (unset)");
+        console2.log("Net LP Fee:          0.01% (100% retained in reserves for LPs)");
     }
 }
